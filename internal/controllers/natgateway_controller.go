@@ -393,6 +393,10 @@ func (r *NATGatewayReconciler) applyNATTable(
 func (r *NATGatewayReconciler) reconcile(ctx context.Context, log logr.Logger, natGateway *v1alpha1.NATGateway) (ctrl.Result, error) {
 	log.V(1).Info("Reconcile")
 
+	if !natgateway.IsValidPortsPerNetworkInterface(natGateway.Spec.PortsPerNetworkInterface) {
+		return ctrl.Result{}, fmt.Errorf("invalid portsPerNetworkInterface %d", natGateway.Spec.PortsPerNetworkInterface)
+	}
+
 	ips := v1alpha1.GetNATGatewayIPs(natGateway)
 
 	existingAllocs, err := r.getExistingAllocations(ctx, natGateway, ips)
