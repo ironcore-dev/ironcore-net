@@ -3,7 +3,7 @@ module github.com/ironcore-dev/ironcore-net
 go 1.26.4
 
 require (
-	github.com/bits-and-blooms/bitset v1.29.0
+	github.com/bits-and-blooms/bitset v1.30.0
 	github.com/go-logr/logr v1.4.4
 	github.com/gogo/protobuf v1.3.2
 	github.com/google/go-cmp v0.7.0
