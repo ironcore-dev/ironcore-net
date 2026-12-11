@@ -54,3 +54,10 @@ rules:
   - patch
   - update
   - watch
+- apiGroups:
+  - networking.metalnet.ironcore.dev
+  resources:
+  - networks/finalizers
+  verbs:
+  - patch
+  - update
