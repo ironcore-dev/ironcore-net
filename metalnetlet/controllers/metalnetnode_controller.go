@@ -17,6 +17,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	types "k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog/v2"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -24,11 +25,15 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/source"
 )
 
-const metalnetNodeFinalizer = "apinet.ironcore.dev/node"
 
+const (
+	metalnetNodeFinalizer = "apinet.ironcore.dev/node"
+	metalnetNetworkFinalizerPrefix = "networking.metalnet.ironcore.dev/network-"
+)
 type MetalnetNodeReconciler struct {
 	client.Client
 	MetalnetClient client.Client
@@ -43,6 +48,8 @@ type MetalnetNodeReconciler struct {
 
 //+cluster=metalnet:kubebuilder:rbac:groups="",resources=nodes,verbs=get;list;watch;update;patch
 //+cluster=metalnet:kubebuilder:rbac:groups="",resources=nodes/finalizers,verbs=update;patch
+//+cluster=metalnet:kubebuilder:rbac:groups="networking.metalnet.ironcore.dev",resources=networks,verbs=get;list;update;patch
+//+cluster=metalnet:kubebuilder:rbac:groups="networking.metalnet.ironcore.dev",resources=networks/finalizers,verbs=update;patch
 
 // Reconcile ensures that the node is in the expected state.
 func (r *MetalnetNodeReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -54,17 +61,7 @@ func (r *MetalnetNodeReconciler) Reconcile(ctx context.Context, req ctrl.Request
 			return ctrl.Result{}, fmt.Errorf("error getting metalnet node: %w", err)
 		}
 
-		log.V(1).Info("Metalnet node not found, deleting any corresponding node")
-		node := &v1alpha1.Node{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: PartitionNodeName(r.PartitionName, metalnetNode.Name),
-			},
-		}
-		if err := r.Delete(ctx, node); client.IgnoreNotFound(err) != nil {
-			return ctrl.Result{}, fmt.Errorf("error deleting node: %w", err)
-		}
-		log.V(1).Info("Deleted corresponding node")
-		return ctrl.Result{}, nil
+		return r.deleteGone(ctx, req.NamespacedName)
 	}
 
 	return r.reconcileExists(ctx, log, metalnetNode)
@@ -205,4 +202,31 @@ func (r *MetalnetNodeReconciler) SetupWithManager(mgr ctrl.Manager, metalnetCach
 			builder.WithPredicates(IsNodeOnPartitionPredicate(r.PartitionName)),
 		).
 		Complete(r)
+}
+
+func (r *MetalnetNodeReconciler) deleteGone(ctx context.Context, metalnetNodeName types.NamespacedName) (ctrl.Result, error) {
+	log := logf.FromContext(ctx)
+	log.V(1).Info("Metalnet node not found, deleting any corresponding node")
+	node := &v1alpha1.Node{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: PartitionNodeName(r.PartitionName, metalnetNodeName.Name),
+		},
+	}
+	if err := r.Delete(ctx, node); client.IgnoreNotFound(err) != nil {
+		return ctrl.Result{}, fmt.Errorf("error deleting node: %w", err)
+	}
+	log.V(1).Info("Deleted any corresponding node")
+
+	metalnetNetworkList := &metalnetv1alpha1.NetworkList{}
+	if err := r.MetalnetClient.List(ctx, metalnetNetworkList); err != nil {
+		return ctrl.Result{}, fmt.Errorf("error listing metalnet networks: %w", err)
+	}
+
+	metalnetNetworkFinalizer := metalnetNetworkFinalizerPrefix + metalnetNodeName.Name
+	for _, metalnetNetwork := range metalnetNetworkList.Items {
+		if _, err := clientutils.PatchEnsureNoFinalizer(ctx, r.MetalnetClient, &metalnetNetwork, metalnetNetworkFinalizer); client.IgnoreNotFound(err) != nil {
+			return ctrl.Result{}, fmt.Errorf("error removing stale finalizer from metalnet network: %w", err)
+		}
+	}
+	return ctrl.Result{}, nil
 }
