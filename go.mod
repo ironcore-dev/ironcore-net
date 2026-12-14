@@ -12,7 +12,7 @@ require (
 	github.com/ironcore-dev/controller-utils v0.15.1
 	github.com/ironcore-dev/ironcore v0.9.0
 	github.com/ironcore-dev/metalnet v0.4.0
-	github.com/onsi/ginkgo/v2 v2.34.0
+	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
