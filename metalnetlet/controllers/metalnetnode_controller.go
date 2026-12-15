@@ -5,6 +5,7 @@ package controllers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/go-logr/logr"
@@ -223,10 +224,11 @@ func (r *MetalnetNodeReconciler) deleteGone(ctx context.Context, metalnetNodeNam
 	}
 
 	metalnetNetworkFinalizer := metalnetNetworkFinalizerPrefix + metalnetNodeName.Name
+	var errs []error
 	for _, metalnetNetwork := range metalnetNetworkList.Items {
 		if _, err := clientutils.PatchEnsureNoFinalizer(ctx, r.MetalnetClient, &metalnetNetwork, metalnetNetworkFinalizer); client.IgnoreNotFound(err) != nil {
-			return ctrl.Result{}, fmt.Errorf("error removing stale finalizer from metalnet network: %w", err)
+			errs = append(errs, fmt.Errorf("error removing stale finalizer from metalnet network %s: %w", metalnetNetwork.Name, err))
 		}
 	}
-	return ctrl.Result{}, nil
+	return ctrl.Result{}, errors.Join(errs...)
 }
