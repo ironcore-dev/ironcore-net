@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/go-logr/logr"
 	"github.com/ironcore-dev/controller-utils/clientutils"
@@ -150,6 +151,18 @@ func (r *MetalnetNodeReconciler) enqueueByMetalnetNode() handler.EventHandler {
 	})
 }
 
+func (r *MetalnetNodeReconciler) enqueueByMetalnetNetwork() handler.EventHandler {
+	return handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []ctrl.Request {
+		network := obj.(*metalnetv1alpha1.Network)
+		var reqs []ctrl.Request
+		for _, finalizer := range network.Finalizers {
+			if name, ok := strings.CutPrefix(finalizer, metalnetNetworkFinalizerPrefix); ok {
+				reqs = append(reqs, ctrl.Request{NamespacedName: client.ObjectKey{Name: name}})
+			}
+		}
+		return reqs
+	})
+}
 func (r *MetalnetNodeReconciler) logConstructor(mgr ctrl.Manager) func(req *ctrl.Request) logr.Logger {
 	log := mgr.GetLogger().WithValues(
 		"controller", "node",
@@ -201,6 +214,13 @@ func (r *MetalnetNodeReconciler) SetupWithManager(mgr ctrl.Manager, metalnetCach
 			&v1alpha1.Node{},
 			r.enqueueByNode(),
 			builder.WithPredicates(IsNodeOnPartitionPredicate(r.PartitionName)),
+		).
+		WatchesRawSource(
+			source.Kind[client.Object](
+				metalnetCache,
+				&metalnetv1alpha1.Network{},
+				r.enqueueByMetalnetNetwork(),
+			),
 		).
 		Complete(r)
 }
