@@ -295,7 +295,7 @@ func (a *Allocators) AllocateUpdate(ctx context.Context, obj, oldObj client.Obje
 				return
 			}
 
-			if actuallyReleased, err := a.releaseIPs(ctx, allocs, claimedBy, toReleaseSet.UnsortedList()); err != nil {
+			if actuallyReleased, err := a.releaseIPs(ctx, allocs, claimedBy, allocated); err != nil {
 				log.Error(err, "Error releasing IPs",
 					"ShouldRelease", allocated,
 					"Released", actuallyReleased,
